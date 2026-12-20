@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi Diario de Aprendizaje</title>
+  <style>
+    :root {
+      --bg: #f8f7f4;
+      --paper: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --border: #e5e7eb;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: Georgia, 'Times New Roman', serif;
+      line-height: 1.7;
+      padding: 2.5rem 1rem;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: normal;
+      margin-bottom: 0.4rem;
+    }
+
+    header p {
+      font-family: system-ui, -apple-system, sans-serif;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .writer {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.5rem;
+      margin-bottom: 2.5rem;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+    }
+
+    input[type="text"] {
+      font-size: 1.25rem;
+      font-weight: bold;
+      margin-bottom: 0.8rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    textarea {
+      font-size: 1rem;
+      min-height: 140px;
+      resize: vertical;
+      margin-bottom: 1rem;
+    }
+
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+      padding: 0.6rem 1.2rem;
+      font-size: 0.9rem;
+      font-family: system-ui, -apple-system, sans-serif;
+      transition: opacity 0.2s;
+    }
+
+    button:hover {
+      opacity: 0.85;
+    }
+
+    .btn-save {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-delete {
+      background: transparent;
+      color: #dc2626;
+      padding: 0.25rem 0.5rem;
+      font-size: 0.8rem;
+    }
+
+    .note-text {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .entries {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .entry {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.5rem;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+    }
+
+    .entry-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1rem;
+      margin-bottom: 0.6rem;
+    }
+
+    .entry-title {
+      font-size: 1.2rem;
+      font-weight: bold;
+    }
+
+    .entry-date {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.9rem;
+    }
+
+    .entry-content {
+      white-space: pre-wrap;
+      font-size: 1rem;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 2rem 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Mi Diario de Aprendizaje</h1>
+      <p>Un espacio para escribir tus experiencias, descubrimientos y reflexiones.</p>
+    </header>
+
+    <form class="writer" id="journalForm">
+      <input type="text" id="title" placeholder="Título (opcional)">
+      <textarea id="content" placeholder="Escribe aquí tu experiencia de hoy..." required></textarea>
+      <div class="actions">
+        <span class="note-text">Se guarda automáticamente en tu navegador</span>
+        <button type="submit" class="btn-save">Guardar entrada</button>
+      </div>
+    </form>
+
+    <section class="entries" id="entriesList"></section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'mi_diario_aprendizaje_simple';
+    const form = document.getElementById('journalForm');
+    const titleInput = document.getElementById('title');
+    const contentInput = document.getElementById('content');
+    const entriesList = document.getElementById('entriesList');
+
+    function getEntries() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveEntries(entries) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function render() {
+      const entries = getEntries();
+      entriesList.innerHTML = '';
+
+      if (entries.length === 0) {
+        entriesList.innerHTML = '<p class="empty">Todavía no has escrito ninguna entrada.</p>';
+        return;
+      }
+
+      entries.forEach(entry => {
+        const article = document.createElement('article');
+        article.className = 'entry';
+
+        const heading = entry.title ? escapeHtml(entry.title) : 'Sin título';
+
+        article.innerHTML = `
+          <div class="entry-header">
+            <h2 class="entry-title">${heading}</h2>
+            <button type="button" class="btn-delete" onclick="deleteEntry(${entry.id})">Eliminar</button>
+          </div>
+          <div class="entry-date">${entry.date}</div>
+          <p class="entry-content">${escapeHtml(entry.content)}</p>
+        `;
+        entriesList.appendChild(article);
+      });
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const content = contentInput.value.trim();
+      if (!content) return;
+
+      const entries = getEntries();
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('es-EC', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+
+      entries.unshift({
+        id: Date.now(),
+        title: titleInput.value.trim(),
+        content,
+        date: dateStr
+      });
+
+      saveEntries(entries);
+      form.reset();
+      render();
+    });
+
+    window.deleteEntry = function(id) {
+      if (!confirm('¿Eliminar esta entrada?')) return;
+      const entries = getEntries().filter(e => e.id !== id);
+      saveEntries(entries);
+      render();
+    };
+
+    render();
+  </script>
+</body>
+</html>
