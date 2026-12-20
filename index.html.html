@@ -59,6 +59,10 @@
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
     }
 
+    .hidden {
+      display: none;
+    }
+
     input[type="text"], textarea {
       width: 100%;
       border: none;
@@ -87,14 +91,22 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
       font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
     }
 
     button {
       cursor: pointer;
       border: none;
       border-radius: 6px;
-      padding: 0.6rem 1.2rem;
+      padding: 0.6rem 1.1rem;
       font-size: 0.9rem;
       font-family: system-ui, -apple-system, sans-serif;
       transition: opacity 0.2s;
@@ -106,6 +118,11 @@
 
     .btn-save {
       background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-export {
+      background: #111827;
       color: #ffffff;
     }
 
@@ -172,15 +189,18 @@
   <div class="container">
     <header>
       <h1>Mi Diario de Aprendizaje</h1>
-      <p>Un espacio para escribir tus experiencias, descubrimientos y reflexiones.</p>
+      <p>Experiencias, descubrimientos y reflexiones en mi proceso de aprender rápido.</p>
     </header>
 
-    <form class="writer" id="journalForm">
+    <form class="writer hidden" id="journalForm">
       <input type="text" id="title" placeholder="Título (opcional)">
       <textarea id="content" placeholder="Escribe aquí tu experiencia de hoy..." required></textarea>
       <div class="actions">
-        <span class="note-text">Se guarda automáticamente en tu navegador</span>
-        <button type="submit" class="btn-save">Guardar entrada</button>
+        <span class="note-text" id="statusText">Modo edición activo</span>
+        <div class="btn-group">
+          <button type="button" class="btn-export" id="downloadJsonBtn">Descargar entradas.json</button>
+          <button type="submit" class="btn-save">Agregar entrada</button>
+        </div>
       </div>
     </form>
 
@@ -188,23 +208,24 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'mi_diario_aprendizaje_simple';
+    const DATA_URL = './entradas.json';
+    const DRAFT_KEY = 'diario_borrador_publicacion_v1';
+
+    const params = new URLSearchParams(window.location.search);
+    const isEditor = params.get('editar') === '1' || window.location.protocol === 'file:';
+
     const form = document.getElementById('journalForm');
     const titleInput = document.getElementById('title');
     const contentInput = document.getElementById('content');
     const entriesList = document.getElementById('entriesList');
+    const downloadJsonBtn = document.getElementById('downloadJsonBtn');
+    const statusText = document.getElementById('statusText');
 
-    function getEntries() {
-      try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-      } catch {
-        return [];
-      }
+    if (isEditor) {
+      form.classList.remove('hidden');
     }
 
-    function saveEntries(entries) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
-    }
+    let entries = [];
 
     function escapeHtml(text) {
       const div = document.createElement('div');
@@ -212,31 +233,59 @@
       return div.innerHTML;
     }
 
+    function saveDraft() {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(entries));
+    }
+
     function render() {
-      const entries = getEntries();
       entriesList.innerHTML = '';
 
       if (entries.length === 0) {
-        entriesList.innerHTML = '<p class="empty">Todavía no has escrito ninguna entrada.</p>';
+        entriesList.innerHTML = '<p class="empty">Todavía no hay entradas publicadas.</p>';
         return;
       }
 
       entries.forEach(entry => {
         const article = document.createElement('article');
         article.className = 'entry';
-
         const heading = entry.title ? escapeHtml(entry.title) : 'Sin título';
+        const deleteBtn = isEditor
+          ? `<button type="button" class="btn-delete" onclick="deleteEntry(${entry.id})">Eliminar</button>`
+          : '';
 
         article.innerHTML = `
           <div class="entry-header">
             <h2 class="entry-title">${heading}</h2>
-            <button type="button" class="btn-delete" onclick="deleteEntry(${entry.id})">Eliminar</button>
+            ${deleteBtn}
           </div>
-          <div class="entry-date">${entry.date}</div>
+          <div class="entry-date">${escapeHtml(entry.date)}</div>
           <p class="entry-content">${escapeHtml(entry.content)}</p>
         `;
         entriesList.appendChild(article);
       });
+    }
+
+    async function loadEntries() {
+      try {
+        const response = await fetch(`${DATA_URL}?t=${Date.now()}`);
+        if (!response.ok) throw new Error('No se pudo cargar entradas.json');
+        const publicEntries = await response.json();
+        entries = Array.isArray(publicEntries) ? publicEntries : [];
+      } catch {
+        entries = [];
+      }
+
+      if (isEditor) {
+        try {
+          const draft = JSON.parse(localStorage.getItem(DRAFT_KEY));
+          if (Array.isArray(draft) && draft.length > entries.length) {
+            entries = draft;
+            statusText.textContent = 'Mostrando borrador local (descarga entradas.json para publicar)';
+          }
+        } catch {}
+      }
+
+      render();
     }
 
     form.addEventListener('submit', (e) => {
@@ -244,7 +293,6 @@
       const content = contentInput.value.trim();
       if (!content) return;
 
-      const entries = getEntries();
       const now = new Date();
       const dateStr = now.toLocaleDateString('es-EC', {
         weekday: 'long',
@@ -262,19 +310,31 @@
         date: dateStr
       });
 
-      saveEntries(entries);
+      saveDraft();
       form.reset();
+      statusText.textContent = 'Entrada añadida al borrador. Descarga entradas.json para subirla.';
       render();
     });
 
     window.deleteEntry = function(id) {
-      if (!confirm('¿Eliminar esta entrada?')) return;
-      const entries = getEntries().filter(e => e.id !== id);
-      saveEntries(entries);
+      if (!isEditor || !confirm('¿Eliminar esta entrada del borrador?')) return;
+      entries = entries.filter(e => e.id !== id);
+      saveDraft();
+      statusText.textContent = 'Cambio guardado en borrador. Descarga entradas.json para actualizar.';
       render();
     };
 
-    render();
+    downloadJsonBtn.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(entries, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'entradas.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    loadEntries();
   </script>
 </body>
 </html>
